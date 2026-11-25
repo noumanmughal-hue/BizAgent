@@ -1,0 +1,31 @@
+{
+  "name": "bizagent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A business web app.",
+  "main": "backend/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node backend/server.js",
+    "dev": "node --watch backend/server.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/noumanmughal-hue/BizAgent.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/noumanmughal-hue/BizAgent/issues"
+  },
+  "homepage": "https://github.com/noumanmughal-hue/BizAgent#readme",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0"
+  }
+}

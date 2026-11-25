@@ -1,0 +1,14 @@
+{
+  "openingHours": [
+    { "days": "Monday – Friday", "hours": "8:30 am – 6:00 pm" },
+    { "days": "Saturday", "hours": "9:00 am – 4:00 pm" },
+    { "days": "Sunday", "hours": "Closed" },
+    { "days": "Public holidays", "hours": "10:00 am – 2:00 pm" }
+  ],
+  "location": {
+    "name": "BizAgent Supply Co.",
+    "address": "123 Market Street, Your City, 10001",
+    "phone": "(555) 012-3456",
+    "email": "hello@example.com"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "currency": "USD",
+  "products": [
+    {
+      "name": "Executive Notebook",
+      "price": 18,
+      "description": "A5 hardcover with 192 pages of thick, lay-flat paper. Ideal for meeting notes and planning."
+    },
+    {
+      "name": "Office Starter Kit",
+      "price": 64,
+      "description": "Everything a new desk needs: stapler, organiser, pens, sticky notes and a cable tidy, all in one box."
+    },
+    {
+      "name": "Monitor Riser",
+      "price": 42,
+      "description": "Solid bamboo stand that lifts your screen to eye level and frees up desk space underneath."
+    },
+    {
+      "name": "Branded Tote Bags",
+      "price": 9,
+      "priceUnit": "each",
+      "minimumOrder": 25,
+      "description": "Heavy cotton totes printed with your logo. Minimum order of 25, ready within a week."
+    },
+    {
+      "name": "Storage Box Set",
+      "price": 36,
+      "description": "Three stackable archive boxes with lids and label windows, so your files stay neat and easy to find."
+    },
+    {
+      "name": "Wall Clock",
+      "price": 28,
+      "description": "A silent-sweep 30cm clock with a brushed metal frame, clean and easy to read across the room."
+    }
+  ],
+  "notes": "Ask in store for bulk pricing and custom orders."
+}
