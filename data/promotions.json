@@ -1,0 +1,44 @@
+{
+  "currency": "USD",
+  "promotions": [
+    {
+      "id": "PROMO-001",
+      "name": "Notebook Bulk Saver",
+      "rule": "10% off the Executive Notebook line total when 10 or more notebooks are ordered in one order.",
+      "discount": { "type": "percentage", "value": 10 },
+      "eligibility": {
+        "productIds": ["BZ-001"],
+        "minQuantity": 10,
+        "minOrderTotal": null,
+        "conditions": "Colours and rulings can be mixed to reach the quantity."
+      },
+      "active": true
+    },
+    {
+      "id": "PROMO-002",
+      "name": "New Desk Bundle",
+      "rule": "$20 off the order when it includes at least one Office Starter Kit and one Ergonomic Office Chair.",
+      "discount": { "type": "fixed", "value": 20 },
+      "eligibility": {
+        "productIds": ["BZ-004", "BZ-007"],
+        "minQuantity": 1,
+        "minOrderTotal": null,
+        "conditions": "Applies once per order, however many kits and chairs are ordered."
+      },
+      "active": true
+    },
+    {
+      "id": "PROMO-003",
+      "name": "Branded Merch Launch",
+      "rule": "15% off Branded Tote Bags and Branded Coffee Mugs on orders of $300 or more.",
+      "discount": { "type": "percentage", "value": 15 },
+      "eligibility": {
+        "productIds": ["BZ-013", "BZ-014"],
+        "minQuantity": null,
+        "minOrderTotal": 300,
+        "conditions": "Each item's minimum order still applies."
+      },
+      "active": false
+    }
+  ]
+}

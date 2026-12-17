@@ -17,6 +17,10 @@ const MAX_MESSAGE_LENGTH = 2000;
 const MAX_HISTORY_MESSAGES = 20;
 const MAX_HISTORY_CONTENT_LENGTH = 4000;
 
+// Claude calls are off until USE_CLAUDE=true; until then /api/chat returns a placeholder
+const USE_CLAUDE = process.env.USE_CLAUDE === 'true';
+const PLACEHOLDER_REPLY = 'Hi! I’m BizAgent. My AI brain isn’t connected yet.';
+
 // Models that accept the server-side refusal fallback ("fallbacks: 'default'")
 const MODELS_WITH_FALLBACKS = new Set([
   'claude-opus-5-5',
@@ -36,10 +40,17 @@ function readProjectFile(...segments) {
   return readFileSync(path.join(rootDir, ...segments), 'utf8').trim();
 }
 
+// Only active promotions reach the model, so it can never apply an inactive one
+function readActivePromotions() {
+  const { currency, promotions } = JSON.parse(readProjectFile('data', 'promotions.json'));
+  return JSON.stringify({ currency, promotions: promotions.filter((promo) => promo.active === true) }, null, 2);
+}
+
 // Fill the prompt template with the real business data once, at startup
 const SYSTEM_PROMPT = readProjectFile('prompts', 'system-prompt.md')
   .replace('{{CATALOG}}', () => readProjectFile('data', 'catalog.json'))
-  .replace('{{HOURS}}', () => readProjectFile('data', 'hours.json'));
+  .replace('{{HOURS}}', () => readProjectFile('data', 'hours.json'))
+  .replace('{{PROMOTIONS}}', readActivePromotions);
 
 // Returns the recent history as API messages, or null if it is malformed
 function toApiHistory(history) {
@@ -129,6 +140,10 @@ app.post('/api/chat', async (req, res) => {
     });
   }
 
+  if (!USE_CLAUDE) {
+    return res.json({ reply: PLACEHOLDER_REPLY });
+  }
+
   try {
     const reply = await askClaude([...history, { role: 'user', content: message }]);
     res.json({ reply });
@@ -154,7 +169,8 @@ app.use((err, req, res, next) => {
 // Vercel runs the exported app as a serverless function; locally we listen on PORT
 if (!process.env.VERCEL) {
   app.listen(PORT, () => {
-    console.log(`BizAgent running at http://localhost:${PORT} (model: ${CLAUDE_MODEL})`);
+    const mode = USE_CLAUDE ? `model: ${CLAUDE_MODEL}` : 'Claude off, placeholder replies';
+    console.log(`BizAgent running at http://localhost:${PORT} (${mode})`);
   });
 }
 

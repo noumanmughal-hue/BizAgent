@@ -2,37 +2,259 @@
   "currency": "USD",
   "products": [
     {
+      "id": "BZ-001",
       "name": "Executive Notebook",
+      "category": "Stationery",
+      "description": "A5 hardcover notebook with thick, lay-flat paper. Ideal for meeting notes and planning.",
       "price": 18,
-      "description": "A5 hardcover with 192 pages of thick, lay-flat paper. Ideal for meeting notes and planning."
+      "priceUnit": "each",
+      "minimumOrder": 1,
+      "options": {
+        "colour": ["Black", "Maroon", "Slate Grey"],
+        "ruling": ["Lined", "Dotted", "Plain"]
+      },
+      "specifications": {
+        "size": "A5 (148 x 210 mm)",
+        "pages": "192",
+        "paper": "100 gsm acid-free",
+        "binding": "Sewn hardcover with elastic closure"
+      },
+      "availability": "In stock"
     },
     {
+      "id": "BZ-002",
+      "name": "Gel Pen Pack",
+      "category": "Stationery",
+      "description": "Smooth, quick-drying gel pens with a soft grip, packed in a box of 12.",
+      "price": 12,
+      "priceUnit": "pack of 12",
+      "minimumOrder": 1,
+      "options": {
+        "inkColour": ["Black", "Blue", "Red"]
+      },
+      "specifications": {
+        "tip": "0.5 mm",
+        "mechanism": "Retractable",
+        "refillable": "Yes"
+      },
+      "availability": "In stock"
+    },
+    {
+      "id": "BZ-003",
+      "name": "A4 Copy Paper",
+      "category": "Paper",
+      "description": "Bright white multipurpose paper for printers and copiers. One box holds five reams.",
+      "price": 45,
+      "priceUnit": "box of 5 reams",
+      "minimumOrder": 1,
+      "options": {},
+      "specifications": {
+        "size": "A4 (210 x 297 mm)",
+        "weight": "80 gsm",
+        "sheets": "2,500 per box (500 per ream)",
+        "certification": "FSC certified"
+      },
+      "availability": "In stock"
+    },
+    {
+      "id": "BZ-004",
       "name": "Office Starter Kit",
+      "category": "Desk Accessories",
+      "description": "Everything a new desk needs: stapler, organiser, pens, sticky notes and a cable tidy, all in one box.",
       "price": 64,
-      "description": "Everything a new desk needs: stapler, organiser, pens, sticky notes and a cable tidy, all in one box."
+      "priceUnit": "kit",
+      "minimumOrder": 1,
+      "options": {
+        "colour": ["Black", "White"]
+      },
+      "specifications": {
+        "contents": "Desk organiser, full-strip stapler, 1,000 staples, 6 pens, 4 sticky note pads, cable tidy",
+        "boxSize": "35 x 25 x 12 cm"
+      },
+      "availability": "In stock"
     },
     {
+      "id": "BZ-005",
       "name": "Monitor Riser",
+      "category": "Desk Accessories",
+      "description": "Solid bamboo stand that lifts your screen to eye level and frees up desk space underneath.",
       "price": 42,
-      "description": "Solid bamboo stand that lifts your screen to eye level and frees up desk space underneath."
+      "priceUnit": "each",
+      "minimumOrder": 1,
+      "options": {
+        "finish": ["Natural Bamboo", "Dark Walnut"]
+      },
+      "specifications": {
+        "dimensions": "56 x 24 x 10 cm",
+        "maxLoad": "20 kg",
+        "material": "Solid bamboo"
+      },
+      "availability": "In stock"
     },
     {
+      "id": "BZ-006",
+      "name": "LED Desk Lamp",
+      "category": "Desk Accessories",
+      "description": "Adjustable LED lamp with three colour temperatures and a USB charging port in the base.",
+      "price": 39,
+      "priceUnit": "each",
+      "minimumOrder": 1,
+      "options": {
+        "colour": ["Black", "White"]
+      },
+      "specifications": {
+        "brightness": "5 dimming levels",
+        "colourTemperature": "3000K, 4500K, 6000K",
+        "power": "10 W, mains powered",
+        "usbPort": "USB-A, 5 V / 1 A"
+      },
+      "availability": "Low stock"
+    },
+    {
+      "id": "BZ-007",
+      "name": "Ergonomic Office Chair",
+      "category": "Furniture",
+      "description": "Mesh-back task chair with adjustable lumbar support, armrests and seat height for all-day comfort.",
+      "price": 249,
+      "priceUnit": "each",
+      "minimumOrder": 1,
+      "options": {
+        "colour": ["Black", "Grey"]
+      },
+      "specifications": {
+        "seatHeight": "44 to 54 cm",
+        "maxLoad": "120 kg",
+        "adjustments": "Seat height, lumbar, armrests, tilt tension",
+        "warranty": "5 years"
+      },
+      "availability": "Made to order: ready in 10 working days"
+    },
+    {
+      "id": "BZ-008",
+      "name": "Magnetic Whiteboard",
+      "category": "Furniture",
+      "description": "Wall-mounted magnetic whiteboard with an aluminium frame and pen tray. Fixings included.",
+      "price": 85,
+      "priceUnit": "each",
+      "minimumOrder": 1,
+      "options": {},
+      "specifications": {
+        "size": "120 x 90 cm",
+        "surface": "Lacquered steel, magnetic",
+        "frame": "Silver aluminium",
+        "includes": "Pen tray, wall fixings"
+      },
+      "availability": "In stock"
+    },
+    {
+      "id": "BZ-009",
+      "name": "Storage Box Set",
+      "category": "Storage",
+      "description": "Three stackable archive boxes with lids and label windows, so your files stay neat and easy to find.",
+      "price": 36,
+      "priceUnit": "set of 3",
+      "minimumOrder": 1,
+      "options": {
+        "size": ["A4", "Foolscap"]
+      },
+      "specifications": {
+        "material": "Recycled corrugated board",
+        "capacity": "Holds about 800 A4 sheets per box",
+        "stackable": "Up to 5 high"
+      },
+      "availability": "In stock"
+    },
+    {
+      "id": "BZ-010",
+      "name": "Cross-Cut Paper Shredder",
+      "category": "Office Equipment",
+      "description": "Quiet cross-cut shredder for confidential documents. Also shreds staples and credit cards.",
+      "price": 129,
+      "priceUnit": "each",
+      "minimumOrder": 1,
+      "options": {},
+      "specifications": {
+        "cutType": "Cross-cut, 4 x 35 mm (security level P-4)",
+        "sheetCapacity": "10 sheets at a time",
+        "binCapacity": "20 litres",
+        "runTime": "10 minutes on, 30 minutes off"
+      },
+      "availability": "Low stock"
+    },
+    {
+      "id": "BZ-011",
+      "name": "Wall Clock",
+      "category": "Office Decor",
+      "description": "A silent-sweep clock with a brushed metal frame, clean and easy to read across the room.",
+      "price": 28,
+      "priceUnit": "each",
+      "minimumOrder": 1,
+      "options": {
+        "frameColour": ["Silver", "Black"]
+      },
+      "specifications": {
+        "diameter": "30 cm",
+        "movement": "Silent sweep, no ticking",
+        "power": "1 x AA battery (not included)"
+      },
+      "availability": "In stock"
+    },
+    {
+      "id": "BZ-012",
+      "name": "Laptop Backpack",
+      "category": "Bags",
+      "description": "Water-resistant backpack with a padded laptop sleeve and organiser pockets for the daily commute.",
+      "price": 58,
+      "priceUnit": "each",
+      "minimumOrder": 1,
+      "options": {
+        "colour": ["Black", "Charcoal"]
+      },
+      "specifications": {
+        "laptopSize": "Fits up to 15.6 inch",
+        "capacity": "22 litres",
+        "material": "Water-resistant recycled polyester"
+      },
+      "availability": "Out of stock"
+    },
+    {
+      "id": "BZ-013",
       "name": "Branded Tote Bags",
+      "category": "Promotional",
+      "description": "Heavy cotton totes printed with your logo. Ready within a week.",
       "price": 9,
       "priceUnit": "each",
       "minimumOrder": 25,
-      "description": "Heavy cotton totes printed with your logo. Minimum order of 25, ready within a week."
+      "options": {
+        "colour": ["Natural", "Black", "Navy"],
+        "handleLength": ["Short", "Long"]
+      },
+      "specifications": {
+        "size": "38 x 42 cm",
+        "material": "280 gsm cotton",
+        "print": "One-colour logo, front only"
+      },
+      "availability": "Made to order: ready in 5 working days"
     },
     {
-      "name": "Storage Box Set",
-      "price": 36,
-      "description": "Three stackable archive boxes with lids and label windows, so your files stay neat and easy to find."
-    },
-    {
-      "name": "Wall Clock",
-      "price": 28,
-      "description": "A silent-sweep 30cm clock with a brushed metal frame, clean and easy to read across the room."
+      "id": "BZ-014",
+      "name": "Branded Coffee Mugs",
+      "category": "Promotional",
+      "description": "Ceramic mugs printed with your logo. A practical gift for staff and clients.",
+      "price": 7,
+      "priceUnit": "each",
+      "minimumOrder": 24,
+      "options": {
+        "colour": ["White", "Black", "Maroon"]
+      },
+      "specifications": {
+        "capacity": "330 ml",
+        "material": "Glazed ceramic",
+        "print": "Full-colour logo, one side",
+        "care": "Dishwasher and microwave safe"
+      },
+      "availability": "Made to order: ready in 7 working days"
     }
   ],
-  "notes": "Ask in store for bulk pricing and custom orders."
+  "notes": "Prices do not change with the options chosen. Ask in store for bulk pricing and custom orders."
 }
