@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
 import dotenv from 'dotenv';
 import express from 'express';
+import { orderSession } from './order-session.js';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -16,6 +17,8 @@ const MAX_TOKENS = 4096;
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_HISTORY_MESSAGES = 20;
 const MAX_HISTORY_CONTENT_LENGTH = 4000;
+const RATE_LIMIT = 20;
+const RATE_WINDOW_MS = 60_000;
 
 // Claude calls are off until USE_CLAUDE=true; until then /api/chat returns a placeholder
 const USE_CLAUDE = process.env.USE_CLAUDE === 'true';
@@ -117,6 +120,31 @@ function logClaudeError(error) {
 const app = express();
 
 app.disable('x-powered-by');
+// On Vercel the client address arrives through its proxy
+if (process.env.VERCEL) app.set('trust proxy', 1);
+
+// In-memory, so on Vercel the limit applies per function instance
+const requestLog = new Map();
+
+function rateLimit(req, res, next) {
+  const now = Date.now();
+  for (const [ip, entry] of requestLog) {
+    if (now >= entry.resetAt) requestLog.delete(ip);
+  }
+
+  const entry = requestLog.get(req.ip) ?? { count: 0, resetAt: now + RATE_WINDOW_MS };
+  requestLog.set(req.ip, entry);
+  entry.count += 1;
+
+  if (entry.count > RATE_LIMIT) {
+    const reply = 'You’re sending messages too quickly. Please wait a minute and try again.';
+    return res.status(429).json({ reply, error: reply });
+  }
+  next();
+}
+
+app.use('/api', rateLimit);
+app.use('/api', orderSession);
 app.use(express.json({ limit: '50kb' }));
 app.use(express.static(path.join(rootDir, 'public')));
 

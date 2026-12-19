@@ -1,6 +1,12 @@
-// BizAgent chat widget (mock): shows a fixed reply, no API calls yet
-const MOCK_REPLY = 'Hi! I’m BizAgent. My AI brain isn’t connected yet.';
-const REPLY_DELAY_MS = 600;
+// BizAgent chat widget: sends messages to /api/chat and shows the replies
+const CHAT_ENDPOINT = '/api/chat';
+// Keeps the request within the server's size limits
+const MAX_HISTORY_MESSAGES = 10;
+const MAX_HISTORY_CONTENT_LENGTH = 4000;
+const REQUEST_TIMEOUT_MS = 60_000;
+const NETWORK_ERROR_REPLY = 'Sorry, I couldn’t reach BizAgent. Please check your connection and try again.';
+const TIMEOUT_REPLY = 'Sorry, that took too long. Please try again in a moment.';
+const GENERIC_ERROR_REPLY = 'Sorry, something went wrong. Please try again.';
 
 const chat = document.getElementById('chat');
 const chatWindow = document.getElementById('chat-window');
@@ -11,6 +17,8 @@ const input = document.getElementById('chat-input');
 const sendBtn = form.querySelector('.chat-send');
 const messages = document.getElementById('chat-messages');
 
+// Completed exchanges only; the opening greeting is not sent to the server
+const conversationHistory = [];
 let isSending = false;
 
 function setOpen(open) {
@@ -41,6 +49,34 @@ function setSending(sending) {
   messages.setAttribute('aria-busy', String(sending));
 }
 
+// Returns { reply, ok }: ok is false when the reply is an error or fallback message
+async function requestReply(message) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(CHAT_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message,
+        conversationHistory: conversationHistory
+          .slice(-MAX_HISTORY_MESSAGES)
+          .map(({ role, content }) => ({ role, content: content.slice(0, MAX_HISTORY_CONTENT_LENGTH) })),
+      }),
+      signal: controller.signal,
+    });
+
+    const data = await response.json().catch(() => ({}));
+    const reply = typeof data.reply === 'string' && data.reply.trim() ? data.reply : GENERIC_ERROR_REPLY;
+    return { reply, ok: response.ok };
+  } catch (error) {
+    return { reply: error.name === 'AbortError' ? TIMEOUT_REPLY : NETWORK_ERROR_REPLY, ok: false };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 toggleBtn.addEventListener('click', () => {
   setOpen(!chat.classList.contains('is-open'));
 });
@@ -65,10 +101,15 @@ form.addEventListener('submit', async (event) => {
   const typing = addMessage('BizAgent is typing…', 'bot');
   typing.classList.add('chat-msg-typing');
 
-  await new Promise((resolve) => setTimeout(resolve, REPLY_DELAY_MS));
+  const { reply, ok } = await requestReply(text);
 
   typing.remove();
-  addMessage(MOCK_REPLY, 'bot');
+  addMessage(reply, 'bot');
   setSending(false);
   input.focus();
+
+  // Keep failed turns out of the history so a retry starts clean
+  if (ok) {
+    conversationHistory.push({ role: 'user', content: text }, { role: 'assistant', content: reply });
+  }
 });
