@@ -11,9 +11,13 @@ export function createOrderState() {
   return {
     items: [], // { productId, quantity, options }
     orderType: null,
+    pickupTime: null, // "YYYY-MM-DDTHH:MM" shop time
+    pickupTimeSkipped: false,
+    delivery: {}, // { street, city, postalCode, unit, noUnit, instructions, noInstructions, addressConfirmed }
     customer: { name: null, email: null, phone: null },
     discount: null, // { promotionId, amount }
     total: 0,
+    offered: [], // product ids not to suggest again
     confirmed: false,
     status: 'draft',
   };

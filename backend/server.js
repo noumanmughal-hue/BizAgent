@@ -4,7 +4,25 @@ import { fileURLToPath } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
 import dotenv from 'dotenv';
 import express from 'express';
+import {
+  cartTotal,
+  summarizeCart,
+  validateCartItem,
+  validateItemChange,
+  validateItemRemoval,
+} from './cart.js';
 import { orderSession } from './order-session.js';
+import {
+  formatAddress,
+  isExplicitYes,
+  missingDeliveryDetails,
+  needsAddressConfirmation,
+  repeatsAddress,
+  updateDelivery,
+} from './delivery.js';
+import { cleanName, dayName, missingDetails, pickupProblem, shopNow } from './pickup.js';
+import { choosePromotion, eligiblePromotions } from './promotions.js';
+import { recommendProducts } from './recommend.js';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -13,12 +31,15 @@ dotenv.config({ path: path.join(rootDir, '.env'), quiet: true });
 
 const PORT = Number(process.env.PORT) || 3000;
 const CLAUDE_MODEL = process.env.CLAUDE_MODEL || 'claude-opus-5-5';
+// e.g. "America/New_York"; set it where the server's clock isn't the shop's (Vercel runs on UTC)
+const SHOP_TIMEZONE = process.env.SHOP_TIMEZONE;
 const MAX_TOKENS = 4096;
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_HISTORY_MESSAGES = 20;
 const MAX_HISTORY_CONTENT_LENGTH = 4000;
 const RATE_LIMIT = 20;
 const RATE_WINDOW_MS = 60_000;
+const MAX_TOOL_ROUNDS = 5;
 
 // Claude calls are off until USE_CLAUDE=true; until then /api/chat returns a placeholder
 const USE_CLAUDE = process.env.USE_CLAUDE === 'true';
@@ -51,9 +72,424 @@ function readActivePromotions() {
 
 // Fill the prompt template with the real business data once, at startup
 const SYSTEM_PROMPT = readProjectFile('prompts', 'system-prompt.md')
-  .replace('{{CATALOG}}', () => readProjectFile('data', 'catalog.json'))
   .replace('{{HOURS}}', () => readProjectFile('data', 'hours.json'))
   .replace('{{PROMOTIONS}}', readActivePromotions);
+
+const TOOLS = [
+  {
+    name: 'getCatalog',
+    description:
+      'Returns the products BizAgent currently offers, with prices, options, minimum order quantities, specifications and availability. Call it before answering anything about products, prices or orders.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+    strict: true,
+  },
+  {
+    name: 'addItemToCart',
+    description:
+      'Adds one product to the customer’s cart. Call it only when the customer asks to add or order something, once per product and option combination. Use only options and quantities the customer stated; never pick one for them. If any are missing, the result says what to ask.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        productId: { type: 'string', description: 'Product id from getCatalog, such as BZ-001' },
+        quantity: { type: 'integer', description: 'Number of units, in the product’s priceUnit' },
+        options: {
+          type: 'array',
+          description: 'One entry per option the customer chose. Empty if the product has no options.',
+          items: {
+            type: 'object',
+            properties: { name: { type: 'string' }, value: { type: 'string' } },
+            required: ['name', 'value'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['productId', 'quantity', 'options'],
+      additionalProperties: false,
+    },
+    strict: true,
+  },
+  {
+    name: 'modifyItem',
+    description:
+      'Changes the quantity or options (size, colour and so on) of an item already in the cart. Use only new values the customer stated. It cannot remove items or swap one product for another.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        productId: { type: 'string', description: 'Product id of the cart item, from getCatalog' },
+        currentOptions: {
+          type: 'array',
+          description: 'Options the item has now, to tell apart lines of the same product. May be empty.',
+          items: {
+            type: 'object',
+            properties: { name: { type: 'string' }, value: { type: 'string' } },
+            required: ['name', 'value'],
+            additionalProperties: false,
+          },
+        },
+        line: { type: 'integer', description: 'Cart line number, only if an earlier result listed several matches' },
+        quantity: { type: 'integer', description: 'New total quantity. Leave out to keep it.' },
+        options: {
+          type: 'array',
+          description: 'Only the options to change. Empty if only the quantity changes.',
+          items: {
+            type: 'object',
+            properties: { name: { type: 'string' }, value: { type: 'string' } },
+            required: ['name', 'value'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['productId', 'currentOptions', 'options'],
+      additionalProperties: false,
+    },
+    strict: true,
+  },
+  {
+    name: 'removeItem',
+    description:
+      'Removes an item from the cart, or reduces its quantity. Call it only when the customer asks to remove something or take some away.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        productId: { type: 'string', description: 'Product id of the cart item, from getCatalog' },
+        currentOptions: {
+          type: 'array',
+          description: 'Options the item has now, to tell apart lines of the same product. May be empty.',
+          items: {
+            type: 'object',
+            properties: { name: { type: 'string' }, value: { type: 'string' } },
+            required: ['name', 'value'],
+            additionalProperties: false,
+          },
+        },
+        line: { type: 'integer', description: 'Cart line number, only if an earlier result listed several matches' },
+        removeQuantity: {
+          type: 'integer',
+          description: 'How many to take away. Leave out to remove the whole line.',
+        },
+      },
+      required: ['productId', 'currentOptions'],
+      additionalProperties: false,
+    },
+    strict: true,
+  },
+  {
+    name: 'viewCart',
+    description:
+      'Returns the current cart: each line’s product name, quantity, unit and chosen options. Call it when the customer asks what is in their cart or order. It gives no prices or totals.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+    strict: true,
+  },
+  {
+    name: 'applyPromotion',
+    description:
+      'Applies one active promotion to the cart if the cart qualifies. Call it when the customer asks for a discount, accepts one you mentioned, or quotes any code or promotion name. It is the only way to apply a discount.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        code: {
+          type: 'string',
+          description: 'The code or promotion name exactly as the customer gave it. Leave out to apply the best eligible one.',
+        },
+      },
+      additionalProperties: false,
+    },
+    strict: true,
+  },
+  {
+    name: 'setPickupDetails',
+    description:
+      'Selects pickup for the order and saves the customer’s name and optional pickup time. Call it when the customer wants to collect or check out, with no arguments to see what is missing, and again whenever they give a detail. Pass only what the customer said.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'The customer’s name, as they gave it' },
+        pickupTime: { type: 'string', description: 'Shop local time as YYYY-MM-DDTHH:MM, only if they gave a day and time' },
+        noPickupTime: { type: 'boolean', description: 'True if the customer doesn’t want to give a pickup time' },
+      },
+      additionalProperties: false,
+    },
+    strict: true,
+  },
+  {
+    name: 'setDeliveryDetails',
+    description:
+      'Selects delivery for the order and saves delivery details. Call it when the customer wants delivery, with no arguments to see what is missing, and again whenever they give details. Pass only values the customer typed, in their exact words. Never guess, complete or correct a value.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Customer’s name' },
+        phone: { type: 'string', description: 'Phone number' },
+        street: { type: 'string', description: 'Building number and street' },
+        city: { type: 'string', description: 'City or town' },
+        postalCode: { type: 'string', description: 'Postal or ZIP code' },
+        unit: { type: 'string', description: 'Apartment or unit, without extra words the customer didn’t type' },
+        instructions: { type: 'string', description: 'Delivery instructions, copied from the customer' },
+        noUnit: { type: 'boolean', description: 'True only if the customer said there is no apartment or unit' },
+        noInstructions: { type: 'boolean', description: 'True only if the customer said they have no instructions' },
+      },
+      additionalProperties: false,
+    },
+    strict: true,
+  },
+  {
+    name: 'confirmDeliveryAddress',
+    description:
+      'Records that the customer confirmed the delivery address. Call it only when their latest message is a clear yes to the full address you just repeated. If they correct anything, call setDeliveryDetails instead.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+    strict: true,
+  },
+];
+
+function readCatalog() {
+  return JSON.parse(readProjectFile('data', 'catalog.json'));
+}
+
+// Every availability except "Out of stock" can still be ordered
+function getCatalog() {
+  const { products, ...catalog } = readCatalog();
+  return { ...catalog, products: products.filter((product) => product.availability !== 'Out of stock') };
+}
+
+// New items are collected in "added" and saved to the order only once Claude has replied
+function addItemToCart(input, order, added) {
+  const { products } = readCatalog();
+  const { item, error } = validateCartItem(products, input);
+  if (error) return { error };
+
+  added.push(item);
+  const cart = [...order.items, ...added];
+  return { added: item, cart, totalBeforeDiscounts: cartTotal(products, cart) };
+}
+
+// Replaces one line in the pending cart; like new items, it is saved once Claude has replied
+function modifyItem(input, order, added) {
+  const { products } = readCatalog();
+  const { index, item, error } = validateItemChange(products, [...order.items, ...added], input);
+  if (error) return { error };
+
+  if (index < order.items.length) order.items[index] = item;
+  else added[index - order.items.length] = item;
+
+  const cart = [...order.items, ...added];
+  return { updated: item, cart, totalBeforeDiscounts: cartTotal(products, cart) };
+}
+
+// Removes or reduces one line in the pending cart
+function removeItem(input, order, added) {
+  const { products } = readCatalog();
+  const { index, item, error } = validateItemRemoval(products, [...order.items, ...added], input);
+  if (error) return { error };
+
+  const [list, at] = index < order.items.length ? [order.items, index] : [added, index - order.items.length];
+  const [previous] = list.splice(at, 1, ...(item ? [item] : []));
+
+  const cart = [...order.items, ...added];
+  const outcome = item ? { reduced: item } : { removed: previous };
+  return { ...outcome, cart, totalBeforeDiscounts: cartTotal(products, cart) };
+}
+
+// Includes changes made earlier in the same reply
+function viewCart(order, added) {
+  return { items: summarizeCart(readCatalog().products, [...order.items, ...added]) };
+}
+
+function readPromotions() {
+  return JSON.parse(readProjectFile('data', 'promotions.json')).promotions;
+}
+
+function applyPromotion(input, order, added) {
+  const { products } = readCatalog();
+  const cart = [...order.items, ...added];
+  const { promotion, error } = choosePromotion(readPromotions(), products, cart, input?.code);
+  if (error) return { error };
+
+  order.discount = { promotionId: promotion.promotionId, amount: promotion.amount };
+  const subtotal = cartTotal(products, cart);
+  return { applied: promotion, totalBeforeDiscounts: subtotal, totalAfterDiscount: subtotal - promotion.amount };
+}
+
+// The reason a pickup time doesn't work for this cart, or null
+function checkPickupTime(time, items) {
+  return pickupProblem({
+    time,
+    now: shopNow(SHOP_TIMEZONE),
+    openingHours: JSON.parse(readProjectFile('data', 'hours.json')).openingHours,
+    products: readCatalog().products,
+    items,
+  });
+}
+
+function setPickupDetails(input, order, added) {
+  const cart = [...order.items, ...added];
+  if (!cart.length) return { error: 'The cart is empty. Add an item before arranging pickup.' };
+
+  const errors = [];
+  order.orderType = 'pickup';
+
+  if (input?.name !== undefined) {
+    const name = cleanName(input.name);
+    if (name) order.customer = { ...order.customer, name };
+    else errors.push('That name is empty or too long.');
+  }
+  if (input?.pickupTime !== undefined) {
+    const problem = checkPickupTime(input.pickupTime, cart);
+    if (problem) errors.push(problem);
+    else order.pickupTime = input.pickupTime;
+  } else if (input?.noPickupTime) {
+    order.pickupTime = null;
+    order.pickupTimeSkipped = true;
+  }
+
+  const stale = order.pickupTime && checkPickupTime(order.pickupTime, cart);
+  if (stale) order.pickupTime = null;
+
+  return {
+    orderType: order.orderType,
+    name: order.customer.name,
+    pickupTime: order.pickupTime,
+    missing: missingDetails(order, stale),
+    ...((errors.length || stale) && { error: [...errors, stale].filter(Boolean).join(' ') }),
+  };
+}
+
+function setDeliveryDetails(input, order, added) {
+  if (!order.items.length && !added.length) {
+    return { error: 'The cart is empty. Add an item before arranging delivery.' };
+  }
+
+  const { customer, delivery, errors } = updateDelivery(order, input ?? {}, order.customerMessages);
+  Object.assign(order, { orderType: 'delivery', customer, delivery });
+
+  return {
+    orderType: order.orderType,
+    name: customer.name,
+    phone: customer.phone,
+    ...delivery,
+    missing: missingDeliveryDetails(order),
+    ...(needsAddressConfirmation(order) && { addressToConfirm: formatAddress(delivery) }),
+    ...(errors.length && { error: errors.join(' ') }),
+  };
+}
+
+// The server checks both halves: the address was read back, and the reply was a clear yes
+function confirmDeliveryAddress(order) {
+  if (order.orderType !== 'delivery' || missingDeliveryDetails(order).length) {
+    return { error: 'Delivery details are incomplete. Use setDeliveryDetails first.' };
+  }
+  if (order.delivery.addressConfirmed) return { addressConfirmed: true, address: formatAddress(order.delivery) };
+  if (!repeatsAddress(order.previousReply, order.delivery) || !isExplicitYes(order.customerMessages.at(-1))) {
+    return {
+      error: 'Not confirmed. Repeat the full address and ask the customer to reply yes or give a correction.',
+      addressToConfirm: formatAddress(order.delivery),
+    };
+  }
+  order.delivery = { ...order.delivery, addressConfirmed: true };
+  return { addressConfirmed: true, address: formatAddress(order.delivery) };
+}
+
+// Sent with each request so only missing details get asked for. Holds no customer-typed text.
+function orderStatus(order) {
+  const now = shopNow(SHOP_TIMEZONE);
+  if (order.orderType === 'delivery') {
+    const missing = missingDeliveryDetails(order);
+    return [
+      `Shop time now: ${dayName(now)} ${now.replace('T', ' ')}.`,
+      `Order so far: ${order.items.length} cart lines; delivery selected.`,
+      `Delivery details still missing: ${missing.join(', ') || 'none'}. Everything else is saved.`,
+      `Address confirmed by the customer: ${order.delivery.addressConfirmed ? 'yes' : 'no'}.`,
+    ].join(' ');
+  }
+  const stale = order.pickupTime && checkPickupTime(order.pickupTime, order.items);
+  let time = 'not given';
+  if (stale) time = 'no longer valid, ask again';
+  else if (order.pickupTime) time = order.pickupTime;
+  else if (order.pickupTimeSkipped) time = 'customer chose not to give one';
+
+  return [
+    `Shop time now: ${dayName(now)} ${now.replace('T', ' ')}.`,
+    `Order so far: ${order.items.length} cart lines; pickup selected: ${order.orderType === 'pickup' ? 'yes' : 'no'};`,
+    `customer name: ${order.customer.name ? 'saved' : 'missing'}; pickup time: ${time}.`,
+  ].join(' ');
+}
+
+function runTool({ id, name, input }, order, added) {
+  const result = { type: 'tool_result', tool_use_id: id };
+  console.log(`Tool call: ${name}`);
+
+  try {
+    let output;
+    if (name === 'getCatalog') output = getCatalog();
+    else if (name === 'addItemToCart') output = addItemToCart(input, order, added);
+    else if (name === 'modifyItem') output = modifyItem(input, order, added);
+    else if (name === 'removeItem') output = removeItem(input, order, added);
+    else if (name === 'viewCart') output = viewCart(order, added);
+    else if (name === 'applyPromotion') output = applyPromotion(input, order, added);
+    else if (name === 'setPickupDetails') output = setPickupDetails(input, order, added);
+    else if (name === 'setDeliveryDetails') output = setDeliveryDetails(input, order, added);
+    else if (name === 'confirmDeliveryAddress') output = confirmDeliveryAddress(order);
+    else output = { error: `Unknown tool: ${name}` };
+
+    return { ...result, content: JSON.stringify(output), ...(output.error && { is_error: true }) };
+  } catch (error) {
+    console.error(`${name} failed:`, error.message);
+    return { ...result, content: 'The tool failed. Nothing was changed.', is_error: true };
+  }
+}
+
+// Attaches suggestions to the last successful add, at most once per reply.
+// Returns the suggested ids so they are never offered to this customer again.
+function addSuggestions(calls, results, order, added) {
+  const at = calls.findLastIndex((call, i) => call.name === 'addItemToCart' && !results[i].is_error);
+  if (at === -1) return [];
+
+  try {
+    const pairings = JSON.parse(readProjectFile('data', 'recommendations.json'));
+    const cart = [...order.items, ...added];
+    const suggestions = recommendProducts(readCatalog().products, pairings, cart, order.offered);
+    if (suggestions.length) {
+      results[at].content = JSON.stringify({ ...JSON.parse(results[at].content), suggestions });
+    }
+    return suggestions.map((suggestion) => suggestion.productId);
+  } catch (error) {
+    // A broken pairing file must not stop the order
+    console.error('Recommendations failed:', error.message);
+    return [];
+  }
+}
+
+const CART_CHANGES = new Set(['addItemToCart', 'modifyItem', 'removeItem']);
+
+// Re-checks the applied discount after a cart change, and reports newly eligible promotions.
+// Returns the recommended ids so they are only recommended once.
+function reviewPromotions(calls, results, order, added, offered) {
+  const at = calls.findLastIndex((call, i) => CART_CHANGES.has(call.name) && !results[i].is_error);
+  if (at === -1) return [];
+
+  const { products } = readCatalog();
+  const eligible = eligiblePromotions(readPromotions(), products, [...order.items, ...added]);
+  const note = {};
+
+  if (order.discount) {
+    const current = eligible.find((promo) => promo.promotionId === order.discount.promotionId);
+    if (current) {
+      order.discount = { promotionId: current.promotionId, amount: current.amount };
+      note.appliedPromotion = current;
+    } else {
+      note.removedPromotion = 'The cart no longer qualifies, so the discount was taken off. Tell the customer.';
+      order.discount = null;
+    }
+  }
+
+  const skip = new Set([...order.offered, ...offered, order.discount?.promotionId]);
+  const fresh = eligible.filter((promo) => !skip.has(promo.promotionId));
+  if (fresh.length) note.eligiblePromotions = fresh;
+
+  if (Object.keys(note).length) {
+    results[at].content = JSON.stringify({ ...JSON.parse(results[at].content), ...note });
+  }
+  return fresh.map((promo) => promo.promotionId);
+}
 
 // Returns the recent history as API messages, or null if it is malformed
 function toApiHistory(history) {
@@ -75,18 +511,54 @@ function toApiHistory(history) {
   return recent;
 }
 
-async function askClaude(messages) {
-  const response = await anthropic.beta.messages.create({
+function createMessage(messages, status) {
+  return anthropic.beta.messages.create({
     model: CLAUDE_MODEL,
     max_tokens: MAX_TOKENS,
     output_config: { effort: 'low' },
-    system: [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
+    system: [
+      { type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } },
+      // After the cache breakpoint because it changes between requests
+      { type: 'text', text: status },
+    ],
+    tools: TOOLS,
     messages,
     ...(MODELS_WITH_FALLBACKS.has(CLAUDE_MODEL) && {
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
     }),
   });
+}
+
+async function askClaude(history, order) {
+  const messages = [...history];
+  const added = [];
+  // Tools edit this copy, so a failed request leaves the saved cart untouched
+  const saved = [...order.items];
+  // customerMessages lets delivery details be checked against what was actually typed
+  const customerMessages = history.filter((entry) => entry.role === 'user').map((entry) => entry.content);
+  const previousReply = history.findLast((entry) => entry.role === 'assistant')?.content ?? '';
+  const draft = { ...order, items: [...saved], customerMessages, previousReply };
+  let deliveryTouched = false;
+  const offered = [];
+  const status = orderStatus(order);
+  let response = await createMessage(messages, status);
+
+  // Run the requested tools and send the results back until Claude answers
+  for (let round = 0; response.stop_reason === 'tool_use' && round < MAX_TOOL_ROUNDS; round += 1) {
+    const calls = response.content.filter((block) => block.type === 'tool_use');
+    const results = calls.map((block) => runTool(block, draft, added));
+    deliveryTouched ||= calls.some((call) => call.name === 'setDeliveryDetails' || call.name === 'confirmDeliveryAddress');
+    if (!offered.length) offered.push(...addSuggestions(calls, results, draft, added));
+    offered.push(...reviewPromotions(calls, results, draft, added, offered));
+    messages.push({ role: 'assistant', content: response.content }, { role: 'user', content: results });
+    response = await createMessage(messages, status);
+  }
+
+  if (response.stop_reason === 'tool_use') {
+    console.warn('Claude was still calling tools after the round limit');
+    return FALLBACK_REPLY;
+  }
 
   if (response.stop_reason === 'refusal') return REFUSAL_REPLY;
 
@@ -100,7 +572,23 @@ async function askClaude(messages) {
     .join('')
     .trim();
 
-  return text || FALLBACK_REPLY;
+  if (!text) return FALLBACK_REPLY;
+
+  const changed = draft.items.length !== saved.length || draft.items.some((item, i) => item !== saved[i]);
+  const detailsChanged = ['discount', 'orderType', 'customer', 'pickupTime', 'pickupTimeSkipped', 'delivery'].filter(
+    (key) => draft[key] !== order[key],
+  );
+  if (added.length || changed || detailsChanged.length) {
+    order.items = [...draft.items, ...added];
+    order.offered = [...new Set([...order.offered, ...offered, ...saved.map((item) => item.productId)])];
+    for (const key of detailsChanged) order[key] = draft[key];
+    order.total = cartTotal(readCatalog().products, order.items) - (order.discount?.amount ?? 0);
+  }
+  // Don't rely on the model to read the address back
+  if (deliveryTouched && needsAddressConfirmation(draft) && !repeatsAddress(text, draft.delivery)) {
+    return `${text}\n\nPlease check your delivery address: ${formatAddress(draft.delivery)}. Reply “yes” to confirm, or tell me what to change.`;
+  }
+  return text;
 }
 
 function logClaudeError(error) {
@@ -115,6 +603,15 @@ function logClaudeError(error) {
   } else {
     console.error('Chat request failed:', error);
   }
+}
+
+// Requests for the same cart run in turn, so one can't overwrite another's changes
+const cartQueues = new WeakMap();
+
+function inTurn(order, task) {
+  const result = (cartQueues.get(order) ?? Promise.resolve()).then(task);
+  cartQueues.set(order, result.catch(() => {}));
+  return result;
 }
 
 const app = express();
@@ -173,7 +670,9 @@ app.post('/api/chat', async (req, res) => {
   }
 
   try {
-    const reply = await askClaude([...history, { role: 'user', content: message }]);
+    const reply = await inTurn(req.order, () =>
+      askClaude([...history, { role: 'user', content: message }], req.order),
+    );
     res.json({ reply });
   } catch (error) {
     logClaudeError(error);
