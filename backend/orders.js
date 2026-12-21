@@ -35,3 +35,30 @@ export function saveOrder(file, order, products, now = new Date()) {
   renameSync(temp, file);
   return saved.orderId;
 }
+
+export const ORDER_STATUSES = ['NEW', 'PREPARING', 'READY', 'COMPLETED'];
+
+export function listOrders(file) {
+  const orders = JSON.parse(readFileSync(file, 'utf8'));
+  // Newest first
+  return orders.toReversed();
+}
+
+// Orders only move forward, one step at a time
+export function updateOrderStatus(file, orderId, status) {
+  const orders = JSON.parse(readFileSync(file, 'utf8'));
+  const order = orders.find((entry) => entry.orderId === orderId);
+  if (!order) return { error: 'Order not found.', code: 404 };
+
+  const next = ORDER_STATUSES[ORDER_STATUSES.indexOf(order.status) + 1];
+  if (status !== next) {
+    return { error: `An order that is ${order.status} can only move to ${next ?? 'nothing further'}.`, code: 409 };
+  }
+
+  order.status = status;
+  order.updatedAt = new Date().toISOString();
+  const temp = `${file}.tmp`;
+  writeFileSync(temp, `${JSON.stringify(orders, null, 2)}\n`);
+  renameSync(temp, file);
+  return { order };
+}

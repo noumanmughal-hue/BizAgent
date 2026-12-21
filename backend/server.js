@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +14,7 @@ import {
 } from './cart.js';
 import { buildSummary, orderFingerprint, reviewProblems } from './confirmation.js';
 import { orderSession } from './order-session.js';
-import { saveOrder } from './orders.js';
+import { ORDER_STATUSES, listOrders, saveOrder, updateOrderStatus } from './orders.js';
 import {
   formatAddress,
   isExplicitYes,
@@ -740,6 +741,44 @@ app.use('/api', rateLimit);
 app.use('/api', orderSession);
 app.use(express.json({ limit: '50kb' }));
 app.use(express.static(path.join(rootDir, 'public')));
+
+const ORDERS_FILE = path.join(rootDir, 'data', 'orders.json');
+
+// Staff routes hold customer details, so they need STAFF_TOKEN (sent as a Bearer token)
+function staffOnly(req, res, next) {
+  const expected = process.env.STAFF_TOKEN;
+  if (!expected) return res.status(503).json({ error: 'Staff access is not set up. Set STAFF_TOKEN on the server.' });
+
+  const given = Buffer.from((req.headers.authorization ?? '').replace(/^Bearer /, ''));
+  const wanted = Buffer.from(expected);
+  if (given.length !== wanted.length || !timingSafeEqual(given, wanted)) {
+    return res.status(401).json({ error: 'Wrong staff token.' });
+  }
+  next();
+}
+
+app.get('/api/staff/orders', staffOnly, (req, res) => {
+  try {
+    res.json({ statuses: ORDER_STATUSES, orders: listOrders(ORDERS_FILE) });
+  } catch (error) {
+    console.error('Reading orders failed:', error.message);
+    res.status(500).json({ error: 'Could not read the orders.' });
+  }
+});
+
+app.patch('/api/staff/orders/:orderId', staffOnly, (req, res) => {
+  const status = req.body?.status;
+  if (!ORDER_STATUSES.includes(status)) return res.status(400).json({ error: 'Unknown status.' });
+
+  try {
+    const { order, error, code } = updateOrderStatus(ORDERS_FILE, req.params.orderId, status);
+    if (error) return res.status(code).json({ error });
+    res.json({ order });
+  } catch (error) {
+    console.error('Updating the order failed:', error.message);
+    res.status(500).json({ error: 'Could not update the order.' });
+  }
+});
 
 app.post('/api/chat', async (req, res) => {
   const { message, conversationHistory = [] } = req.body ?? {};

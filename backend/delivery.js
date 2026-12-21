@@ -84,6 +84,6 @@ export function repeatsAddress(text, delivery) {
 
 // Only a plain yes counts; anything with a change, a doubt or a question doesn't
 const YES =
-  /^(yes|yep|yeah|correct|confirmed|confirm|i confirm|that s (correct|right)|that is (correct|right)|thats (correct|right)|looks (good|right|correct))( (it is|that s (correct|right)|that is (correct|right)|correct|confirmed))?( (please|thanks|thank you))?$/;
+  /^(yes|yep|yeah|correct|confirmed|confirm|i confirm|that s (correct|right)|that is (correct|right)|thats (correct|right)|looks (good|right|correct))( (it is|that s (correct|right)|that is (correct|right)|correct|confirmed))?( (place it|place the order|place my order|go ahead|confirm the order|confirm my order))?( (please|thanks|thank you))?$/;
 
 export const isExplicitYes = (message) => !message.includes('?') && YES.test(normalize(message));

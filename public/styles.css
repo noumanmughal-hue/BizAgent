@@ -822,6 +822,7 @@ address {
   font-size: 0.9375rem;
   line-height: 1.5;
   overflow-wrap: anywhere;
+  white-space: pre-line; /* keep the line breaks in order summaries */
 }
 
 .chat-msg-bot {

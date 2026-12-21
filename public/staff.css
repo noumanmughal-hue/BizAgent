@@ -1,0 +1,172 @@
+/* Staff dashboard. Uses only the tokens and fonts from styles.css (DESIGN SYSTEM in CLAUDE.md). */
+.staff-banner {
+  position: relative;
+  padding: 24px 0;
+  background: linear-gradient(135deg, var(--maroon-start), var(--maroon-end));
+  color: var(--text-on-maroon);
+}
+
+.staff-banner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, var(--shine), transparent 45%);
+  pointer-events: none;
+}
+
+.staff-banner-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.staff-banner h1 {
+  margin: 0;
+  color: var(--text-on-maroon);
+  font-size: clamp(1.5rem, 4vw, 2rem);
+}
+
+.staff-main {
+  padding-top: 32px;
+  padding-bottom: 64px;
+}
+
+.staff-card {
+  padding: 20px;
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.staff-login {
+  display: grid;
+  gap: 12px;
+  max-width: 420px;
+}
+
+.staff-login label {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  color: var(--heading);
+}
+
+.staff-login input {
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-small);
+  color: var(--body);
+  font: inherit;
+}
+
+.staff-message {
+  margin: 16px 0;
+  color: var(--body);
+}
+
+.staff-message:empty {
+  display: none;
+}
+
+.staff-count {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
+.staff-list {
+  display: grid;
+  gap: 16px;
+}
+
+.staff-order {
+  display: grid;
+  gap: 14px;
+}
+
+.staff-order-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.staff-order h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.staff-order time,
+.staff-type {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.staff-grid {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 720px) {
+  .staff-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.staff-order h3 {
+  margin: 0 0 4px;
+  font-size: 0.9375rem;
+}
+
+.staff-order p,
+.staff-order ul {
+  margin: 0;
+}
+
+.staff-total {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  color: var(--heading);
+}
+
+.staff-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.staff-step {
+  padding: 4px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  color: var(--muted);
+  font-family: var(--font-heading);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.staff-step.is-past {
+  color: var(--maroon-start);
+  border-color: var(--maroon-start);
+}
+
+.staff-step.is-current {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--maroon-start), var(--maroon-end));
+  color: var(--text-on-maroon);
+}
+
+.staff-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Classes like .btn set display, which would otherwise beat the hidden attribute */
+[hidden] {
+  display: none !important;
+}

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Staff orders | BizAgent</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Figtree:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="staff.css">
+</head>
+<body>
+  <header class="staff-banner">
+    <div class="container staff-banner-inner">
+      <h1>Staff orders</h1>
+      <button class="btn btn-light btn-small" id="sign-out" type="button" hidden>Sign out</button>
+    </div>
+  </header>
+
+  <main class="container staff-main">
+    <form class="staff-card staff-login" id="login" novalidate>
+      <label for="token">Staff token</label>
+      <input id="token" type="password" autocomplete="off" required>
+      <button class="btn" type="submit">View orders</button>
+    </form>
+
+    <p class="staff-message" id="message" role="status"></p>
+    <div id="orders" hidden>
+      <p class="staff-count" id="count"></p>
+      <ul class="staff-list" id="list"></ul>
+    </div>
+  </main>
+
+  <script src="staff.js"></script>
+</body>
+</html>
