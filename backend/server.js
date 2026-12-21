@@ -11,7 +11,9 @@ import {
   validateItemChange,
   validateItemRemoval,
 } from './cart.js';
+import { buildSummary, orderFingerprint, reviewProblems } from './confirmation.js';
 import { orderSession } from './order-session.js';
+import { saveOrder } from './orders.js';
 import {
   formatAddress,
   isExplicitYes,
@@ -239,6 +241,20 @@ const TOOLS = [
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
     strict: true,
   },
+  {
+    name: 'reviewOrder',
+    description:
+      'Prepares the final order summary. Call it once every detail is collected (and the delivery address confirmed), and again after any change. The server adds the summary to your reply itself, so just ask the customer to check it and reply yes to place the order. Never write your own summary or totals.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+    strict: true,
+  },
+  {
+    name: 'confirmOrder',
+    description:
+      'Places the order. Call it only when the customer’s latest message is a clear yes to the order summary shown in your previous reply. The server rejects anything else. Never call it in the same reply as reviewOrder.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+    strict: true,
+  },
 ];
 
 function readCatalog() {
@@ -388,8 +404,56 @@ function confirmDeliveryAddress(order) {
   return { addressConfirmed: true, address: formatAddress(order.delivery) };
 }
 
+// The order as it would be placed: saved lines plus any added earlier in this reply
+const withAdded = (order, added) => ({ ...order, items: [...order.items, ...added] });
+
+function pickupTimeProblem(order) {
+  return order.orderType === 'pickup' && order.pickupTime ? checkPickupTime(order.pickupTime, order.items) : null;
+}
+
+// Marks the order as shown. The server appends the summary to the reply, and only
+// a clear yes in the very next message can confirm exactly this order.
+function reviewOrder(draft, added) {
+  const order = withAdded(draft, added);
+  const problems = reviewProblems(order, pickupTimeProblem(order));
+  if (problems.length) return { error: `Not ready for review. ${problems.join(' ')}` };
+
+  draft.summaryShown = orderFingerprint(order);
+  return { summaryReady: true, note: 'The server will show the summary. Ask the customer to check it and reply yes to place the order.' };
+}
+
+// Three checks, all made by the server: the order is unchanged since the summary was shown
+// in the previous reply, and the customer's latest message is a clear yes
+function confirmOrder(draft, added) {
+  const order = withAdded(draft, added);
+  if (order.confirmed) return { confirmed: true, alreadyPlaced: true };
+
+  const problems = reviewProblems(order, pickupTimeProblem(order));
+  if (problems.length) return { error: `Not ready. ${problems.join(' ')}` };
+
+  if (!order.awaiting || order.awaiting !== orderFingerprint(order)) {
+    return { error: 'Not confirmed. The customer has not been shown this exact order. Call reviewOrder and ask them to check it.' };
+  }
+  if (!isExplicitYes(order.customerMessages.at(-1))) {
+    return { error: 'Not confirmed. The customer did not clearly say yes. Do not place the order. Ask them to reply yes or tell you what to change.' };
+  }
+
+  draft.confirmed = true;
+  draft.confirmedFingerprint = orderFingerprint(order);
+  return { confirmed: true };
+}
+
 // Sent with each request so only missing details get asked for. Holds no customer-typed text.
 function orderStatus(order) {
+  const confirmation = order.confirmed
+    ? ' The customer has confirmed this order.'
+    : order.awaiting
+      ? ' The order summary was just shown and the customer was asked to reply yes.'
+      : '';
+  return basicStatus(order) + confirmation;
+}
+
+function basicStatus(order) {
   const now = shopNow(SHOP_TIMEZONE);
   if (order.orderType === 'delivery') {
     const missing = missingDeliveryDetails(order);
@@ -416,6 +480,10 @@ function orderStatus(order) {
 function runTool({ id, name, input }, order, added) {
   const result = { type: 'tool_result', tool_use_id: id };
   console.log(`Tool call: ${name}`);
+  if (order.orderId && !['getCatalog', 'viewCart', 'confirmOrder'].includes(name)) {
+    const error = 'This order has already been placed and can’t be changed here. Suggest calling the shop on (555) 012-3456.';
+    return { ...result, content: JSON.stringify({ error }), is_error: true };
+  }
 
   try {
     let output;
@@ -428,6 +496,8 @@ function runTool({ id, name, input }, order, added) {
     else if (name === 'setPickupDetails') output = setPickupDetails(input, order, added);
     else if (name === 'setDeliveryDetails') output = setDeliveryDetails(input, order, added);
     else if (name === 'confirmDeliveryAddress') output = confirmDeliveryAddress(order);
+    else if (name === 'reviewOrder') output = reviewOrder(order, added);
+    else if (name === 'confirmOrder') output = confirmOrder(order, added);
     else output = { error: `Unknown tool: ${name}` };
 
     return { ...result, content: JSON.stringify(output), ...(output.error && { is_error: true }) };
@@ -538,7 +608,7 @@ async function askClaude(history, order) {
   // customerMessages lets delivery details be checked against what was actually typed
   const customerMessages = history.filter((entry) => entry.role === 'user').map((entry) => entry.content);
   const previousReply = history.findLast((entry) => entry.role === 'assistant')?.content ?? '';
-  const draft = { ...order, items: [...saved], customerMessages, previousReply };
+  const draft = { ...order, items: [...saved], customerMessages, previousReply, summaryShown: null };
   let deliveryTouched = false;
   const offered = [];
   const status = orderStatus(order);
@@ -583,6 +653,32 @@ async function askClaude(history, order) {
     order.offered = [...new Set([...order.offered, ...offered, ...saved.map((item) => item.productId)])];
     for (const key of detailsChanged) order[key] = draft[key];
     order.total = cartTotal(readCatalog().products, order.items) - (order.discount?.amount ?? 0);
+  }
+
+  // The confirmation gate. An order counts as confirmed only if it is still exactly what the
+  // customer said yes to, and a summary only counts as shown for the very next message.
+  const fingerprint = orderFingerprint(order);
+  order.confirmed = Boolean(draft.confirmed) && draft.confirmedFingerprint === fingerprint;
+  order.confirmedFingerprint = order.confirmed ? fingerprint : null;
+  order.status = order.confirmed ? 'confirmed' : 'draft';
+  // Saved once, only now that the customer's yes is on record and the reply is ready to send
+  if (order.confirmed && !order.orderId) {
+    try {
+      order.total = cartTotal(readCatalog().products, order.items) - (order.discount?.amount ?? 0);
+      order.orderId = saveOrder(path.join(rootDir, 'data', 'orders.json'), order, readCatalog().products);
+      console.log(`Order saved: ${order.orderId}`);
+      return `${text}\n\nYour order number is ${order.orderId}.`;
+    } catch (error) {
+      console.error('Saving the order failed:', error.message);
+      Object.assign(order, { confirmed: false, confirmedFingerprint: null, status: 'draft', awaiting: null });
+      return 'Sorry, I couldn’t place your order just now, so it has not been placed. Please try again in a moment, or call us on (555) 012-3456.';
+    }
+  }
+  const summaryShown = draft.summaryShown === fingerprint && !order.confirmed;
+  order.awaiting = summaryShown ? fingerprint : null;
+  if (summaryShown) {
+    // Built by the server from saved data, so the model can't misstate what is being confirmed
+    return `${text}\n\n${buildSummary(order, readCatalog())}\n\nReply “yes” to place this order, or tell me what to change.`;
   }
   // Don't rely on the model to read the address back
   if (deliveryTouched && needsAddressConfirmation(draft) && !repeatsAddress(text, draft.delivery)) {

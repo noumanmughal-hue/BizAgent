@@ -18,8 +18,11 @@ export function createOrderState() {
     discount: null, // { promotionId, amount }
     total: 0,
     offered: [], // product ids not to suggest again
+    awaiting: null, // fingerprint of the summary shown in the last reply, if any
     confirmed: false,
-    status: 'draft',
+    orderId: null, // set once the confirmed order has been saved to data/orders.json
+    confirmedFingerprint: null, // the exact order the customer said yes to
+    status: 'draft', // 'confirmed' once the customer has said yes
   };
 }
 
