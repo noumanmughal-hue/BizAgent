@@ -17,6 +17,9 @@ ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
 
+# Half-written order files
+*.tmp
+
 # Logs
 npm-debug.log*
 *.log
